@@ -1,0 +1,86 @@
+"use server";
+
+import { hash } from "bcryptjs";
+import { signIn } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { loginSchema, registerSchema } from "../schema/auth-schema";
+import type { ActionResult } from "@/lib/types/action-result";
+import { logger } from "@/lib/logger";
+
+export async function loginAction(
+  email: string,
+  password: string
+): Promise<ActionResult> {
+  try {
+    const validated = loginSchema.parse({ email, password });
+
+    await signIn("credentials", {
+      email: validated.email,
+      password: validated.password,
+      redirect: false,
+    });
+
+    return { success: true, data: undefined };
+  } catch (error) {
+    logger.error({ error }, "Login failed");
+    return { success: false, error: "ログインに失敗しました" };
+  }
+}
+
+function generateUsername(): string {
+  const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+  let suffix = "";
+  for (let i = 0; i < 10; i++) {
+    suffix += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `user_${suffix}`;
+}
+
+async function generateUniqueUsername(): Promise<string> {
+  for (let i = 0; i < 5; i++) {
+    const username = generateUsername();
+    const existing = await prisma.user.findUnique({ where: { username } });
+    if (!existing) return username;
+  }
+  return `user_${Date.now()}`;
+}
+
+export async function registerAction(
+  name: string,
+  email: string,
+  password: string,
+  confirmPassword: string
+): Promise<ActionResult> {
+  try {
+    const validated = registerSchema.parse({ name, email, password, confirmPassword });
+
+    // 既存メールチェック
+    const existingEmail = await prisma.user.findUnique({
+      where: { email: validated.email },
+    });
+
+    if (existingEmail) {
+      return { success: false, error: "このメールアドレスは既に登録されています" };
+    }
+
+    // パスワードハッシュ化
+    const hashedPassword = await hash(validated.password, 10);
+    const username = await generateUniqueUsername();
+
+    // ユーザー作成
+    await prisma.user.create({
+      data: {
+        username,
+        email: validated.email,
+        name: validated.name,
+        password: hashedPassword,
+        emailVerified: new Date(),
+      },
+    });
+
+    return { success: true, data: undefined };
+  } catch (error) {
+    logger.error({ error }, "Registration failed");
+    return { success: false, error: "登録に失敗しました" };
+  }
+}

@@ -1,0 +1,286 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== Authentication ====================
+
+model User {
+  id             String    @id @default(cuid())
+  username       String?   @unique
+  name           String?
+  email          String    @unique
+  emailVerified  DateTime?
+  password       String?
+  image          String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  // Relations
+  accounts       Account[]
+  sessions       Session[]
+  boards         Board[]
+  boardMembers   BoardMember[]
+  boardObjects   BoardObject[]
+  comments       Comment[]
+  loginHistory   LoginHistory[]
+  chatMessages   ChatMessage[]
+  reactions      Reaction[]
+  votes          Vote[]
+
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ==================== Boards ====================
+
+model Board {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  thumbnail   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Owner
+  ownerId     String
+  owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  // Relations
+  members     BoardMember[]
+  objects     BoardObject[]
+  history     BoardHistory[]
+  comments    Comment[]
+  chatMessages ChatMessage[]
+  reactions   Reaction[]
+  polls       Poll[]
+
+  @@index([ownerId])
+  @@index([createdAt])
+  @@map("boards")
+}
+
+model BoardMember {
+  id         String   @id @default(cuid())
+  role       String   @default("viewer") // owner, editor, viewer
+  createdAt  DateTime @default(now())
+
+  boardId    String
+  board      Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([boardId, userId])
+  @@map("board_members")
+}
+
+// ==================== Board Objects ====================
+
+model BoardObject {
+  id         String   @id @default(cuid())
+  // クライアント側 WhiteboardObject.id（UUID）。
+  // これを unique key に取ることで socket 経由の逐次永続化と autosave が
+  // 同じ論理 ID で upsert でき、「autosave で deleteMany して全部消す」
+  // 破壊的書き込みを排除できる。
+  // 既存データは null のまま残り、新規書き込みから埋まっていく（nullable unique は複数 null を許容）。
+  clientId   String?
+  type       String   // pen, shape, text, image
+  data       String   // JSON data for object properties
+  layer      Int      @default(0)
+  locked     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  boardId    String
+  board      Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  createdBy  String
+  creator    User     @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+
+  reactions  Reaction[]
+
+  @@unique([boardId, clientId])
+  @@index([boardId])
+  @@index([layer])
+  @@map("board_objects")
+}
+
+// ==================== History ====================
+
+model BoardHistory {
+  id         String   @id @default(cuid())
+  action     String   // create, update, delete
+  objectId   String?
+  objectType String?
+  data       String   // JSON data for the change
+  createdAt  DateTime @default(now())
+
+  boardId    String
+  board      Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  userId     String
+
+  @@index([boardId])
+  @@index([createdAt])
+  @@map("board_history")
+}
+
+// ==================== Comments ====================
+
+model Comment {
+  id        String   @id @default(cuid())
+  content   String
+  x         Float    // X position on board
+  y         Float    // Y position on board
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  boardId   String
+  board     Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([boardId])
+  @@map("comments")
+}
+
+// ==================== Login History ====================
+
+model LoginHistory {
+  id         String   @id @default(cuid())
+  userId     String
+  ipAddress  String?
+  userAgent  String?
+  device     String?  // デバイス種別 (desktop, mobile, tablet)
+  browser    String?  // ブラウザ名
+  os         String?  // OS名
+  success    Boolean  @default(true)  // ログイン成功/失敗
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("login_history")
+}
+
+// ==================== Chat ====================
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  content   String
+  createdAt DateTime @default(now())
+
+  boardId   String
+  board     Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([boardId, createdAt])
+  @@map("chat_messages")
+}
+
+// ==================== Reactions ====================
+
+model Reaction {
+  id        String   @id @default(cuid())
+  emoji     String   // 絵文字（例: 👍, ❤️, 😊）
+  createdAt DateTime @default(now())
+
+  boardId   String
+  board     Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  objectId  String
+  object    BoardObject @relation(fields: [objectId], references: [id], onDelete: Cascade)
+
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([objectId, userId, emoji])
+  @@index([objectId])
+  @@index([boardId])
+  @@map("reactions")
+}
+
+// ==================== Polls ====================
+
+model Poll {
+  id          String   @id @default(cuid())
+  question    String
+  options     String   // JSON array of options
+  endTime     DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  boardId     String
+  board       Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  votes       Vote[]
+
+  @@index([boardId])
+  @@map("polls")
+}
+
+model Vote {
+  id        String   @id @default(cuid())
+  option    String   // 選択したオプション
+  createdAt DateTime @default(now())
+
+  pollId    String
+  poll      Poll     @relation(fields: [pollId], references: [id], onDelete: Cascade)
+
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([pollId, userId])
+  @@index([pollId])
+  @@map("votes")
+}

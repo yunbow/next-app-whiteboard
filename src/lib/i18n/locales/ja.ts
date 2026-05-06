@@ -37,7 +37,7 @@ export type Translations = {
     en: string;
   };
   nav: {
-    home: string;
+    dashboard: string;
     boards: string;
     profile: string;
     settings: string;
@@ -160,6 +160,10 @@ export type Translations = {
     updated: string;
     saving: string;
     save: string;
+    follow: string;
+    unfollow: string;
+    followers: string;
+    following: string;
   };
   account: {
     title: string;
@@ -286,7 +290,7 @@ export const ja: Translations = {
 
   // Navigation
   nav: {
-    home: "ホーム",
+    dashboard: "ダッシュボード",
     boards: "ボード",
     profile: "プロフィール",
     settings: "設定",
@@ -423,6 +427,10 @@ export const ja: Translations = {
     updated: "プロフィールを更新しました",
     saving: "保存中...",
     save: "保存",
+    follow: "フォロー",
+    unfollow: "フォロー解除",
+    followers: "フォロワー",
+    following: "フォロー中",
   },
 
   // Account

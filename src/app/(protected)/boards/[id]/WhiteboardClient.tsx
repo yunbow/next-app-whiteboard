@@ -2,8 +2,8 @@
 
 import { useState, useCallback, useEffect, useRef } from "react";
 import Link from "next/link";
-import { 
-  ArrowLeft, Users, Save, Undo, Redo, Trash2, 
+import {
+  ArrowLeft, Save, Undo, Redo, Trash2,
   Download, ZoomIn, ZoomOut, Grid, Layers, MessageSquare, Cloud, MessageCircle, ThumbsUp, BarChart3
 } from "lucide-react";
 import { useSocket } from "@/features/whiteboard/hooks/useSocket";
@@ -13,12 +13,13 @@ import { Toolbar } from "@/features/whiteboard/components/Toolbar";
 import { Minimap } from "@/features/whiteboard/components/Minimap";
 import { LayersPanel } from "@/features/whiteboard/components/LayersPanel";
 import { CommentsPanel } from "@/features/whiteboard/components/CommentsPanel";
+import { OnlineUsers } from "@/features/whiteboard/components/OnlineUsers";
 import { TemplatesPanel } from "@/features/whiteboard/components/TemplatesPanel";
 import { DriveDialog } from "@/features/board/components/DriveDialog";
 import { ChatPanel } from "@/features/chat/components/ChatPanel";
 import { PollPanel } from "@/features/chat/components/PollPanel";
 import { PollResults } from "@/features/chat/components/PollResults";
-import type { Tool, ToolSettings, WhiteboardObject, Comment } from "@/features/whiteboard/types";
+import type { Tool, ToolSettings, WhiteboardObject, Comment, User } from "@/features/whiteboard/types";
 import { saveBoardObjectsAction } from "@/features/board/server/board-actions";
 import { exportToPNG, exportToJPG, exportToPDF, exportToSVG } from "@/features/whiteboard/utils/export";
 import { toast } from "sonner";
@@ -62,7 +63,7 @@ export function WhiteboardClient({
     }
   });
   const [isSaving, setIsSaving] = useState(false);
-  const [activeUsers, setActiveUsers] = useState(1);
+  const [onlineUsers, setOnlineUsers] = useState<User[]>([]);
   const [zoom, setZoom] = useState(1);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [showGrid, setShowGrid] = useState(true);
@@ -101,15 +102,14 @@ export function WhiteboardClient({
 
   useEffect(() => {
     if (!socket) return;
-    // 参照を変数にキャプチャ（handler 解除は同じ関数参照である必要がある）。
-    const onUsersList = (users: any[]) => setActiveUsers(users.length);
-    const onUserJoined = () => setActiveUsers((prev) => prev + 1);
-    const onUserLeft = () => setActiveUsers((prev) => Math.max(1, prev - 1));
+    const onUsersList = (users: User[]) => setOnlineUsers(users);
+    const onUserJoined = (user: User) =>
+      setOnlineUsers((prev) => [...prev.filter((u) => u.socketId !== user.socketId), user]);
+    const onUserLeft = ({ socketId }: { socketId: string }) =>
+      setOnlineUsers((prev) => prev.filter((u) => u.socketId !== socketId));
     socket.on("users-list", onUsersList);
     socket.on("user-joined", onUserJoined);
     socket.on("user-left", onUserLeft);
-    // Cleanup: socket が再生成されても古いリスナが残り続けないよう off する。
-    // 旧実装はこの cleanup が無くリスナが多重登録されて activeUsers が過剰に加算される原因になっていた。
     return () => {
       socket.off("users-list", onUsersList);
       socket.off("user-joined", onUserJoined);
@@ -426,10 +426,7 @@ export function WhiteboardClient({
             </div>
           </div>
           <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Users size={16} />
-              <span>{activeUsers} 人が編集中</span>
-            </div>
+            <OnlineUsers users={onlineUsers} currentUserId={userId} />
             <div className="flex items-center gap-2">
               <div
                 className={`w-2 h-2 rounded-full ${

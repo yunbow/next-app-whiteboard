@@ -50,7 +50,7 @@ export const en: Translations = {
 
   // Navigation
   nav: {
-    home: "Home",
+    dashboard: "Dashboard",
     boards: "Boards",
     profile: "Profile",
     settings: "Settings",
@@ -187,6 +187,10 @@ export const en: Translations = {
     updated: "Profile updated",
     saving: "Saving...",
     save: "Save",
+    follow: "Follow",
+    unfollow: "Unfollow",
+    followers: "Followers",
+    following: "Following",
   },
 
   // Account

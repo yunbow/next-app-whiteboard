@@ -34,8 +34,28 @@ model User {
   chatMessages   ChatMessage[]
   reactions      Reaction[]
   votes          Vote[]
+  followers      Follow[]  @relation("Following") // 自分をフォローしているユーザー
+  following      Follow[]  @relation("Followers")  // 自分がフォローしているユーザー
 
   @@map("users")
+}
+
+// ==================== Follow ====================
+
+model Follow {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+
+  followerId  String
+  follower    User     @relation("Followers", fields: [followerId], references: [id], onDelete: Cascade)
+
+  followingId String
+  following   User     @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+  @@index([followerId])
+  @@index([followingId])
+  @@map("follows")
 }
 
 model Account {

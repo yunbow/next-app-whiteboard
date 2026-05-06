@@ -46,7 +46,7 @@ export function HomeContent({
   const totalBoards = ownedCount + memberCount;
 
   return (
-    <div className="container max-w-4xl py-6 space-y-8">
+    <div className="max-w-4xl pb-6 space-y-8">
       {/* Welcome */}
       <div>
         <h1 className="text-2xl font-bold">

@@ -1,6 +1,6 @@
 export default function BoardsLoading() {
   return (
-    <div className="container mx-auto px-4 py-8">
+    <div className="pb-8">
       <div className="space-y-8">
         {/* Header Skeleton */}
         <div className="flex items-center justify-between">

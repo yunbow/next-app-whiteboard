@@ -68,7 +68,45 @@ npm run db:migrate:dev
 npm run db:migrate:status
 ```
 
-## 6. 開発サーバの起動
+## 6. テストデータの投入 (SEED)
+
+マイグレーション完了後、開発用のテストデータを投入できます。
+
+```bash
+npm run db:seed
+```
+
+`NODE_ENV=development` の場合は自動的に dev モードで実行されます。明示的に指定したい場合:
+
+| コマンド | 動作 |
+| --- | --- |
+| `npm run db:seed` | `NODE_ENV` で自動判定 (`development` → dev, それ以外 → prod) |
+| `npm run db:seed:dev` | 開発用データを強制投入 |
+| `npm run db:seed:prod` | 本番用データのみ投入 (マスタデータ等) |
+
+> **安全装置**: `NODE_ENV=production` + dev モードの組み合わせはエラーで拒否されます。
+> 全操作は冪等 (upsert または「存在チェック → 作成」) なので、何度実行しても重複しません。
+
+### 投入されるテストデータ
+
+| 種別 | 内容 |
+| --- | --- |
+| ユーザー | 2 名 (Alice / Bob) |
+| ボード | 各ユーザー 3 枚 = 計 6 枚 |
+| ボードオブジェクト | 各ボード 3 件 = 計 18 件 |
+| ボードメンバー | Bob → Alice のボードに editor 参加、Alice → Bob のボードに viewer 参加 |
+| コメント | 計 6 件 (ボード上のコメントピン) |
+
+### 開発用ログイン情報
+
+| ユーザー | メールアドレス | パスワード |
+| --- | --- | --- |
+| Alice | `alice@example.com` | `password123` |
+| Bob | `bob@example.com` | `password123` |
+
+> これらのアカウントは開発環境専用です。本番環境には絶対に投入しないでください。
+
+## 7. 開発サーバの起動
 
 ```bash
 npm run dev
@@ -78,7 +116,7 @@ npm run dev
 
 ブラウザで `http://localhost:3000` を開けば動作確認できます。
 
-## 7. 動作確認用コマンド
+## 8. 動作確認用コマンド
 
 | 目的              | コマンド                  |
 | ----------------- | ------------------------- |
@@ -90,7 +128,7 @@ npm run dev
 
 Playwright を初回実行する場合は、別途 `npx playwright install` でブラウザバイナリの取得が必要です。
 
-## 8. よくあるトラブル
+## 9. よくあるトラブル
 
 - **`PrismaClientInitializationError`**: `.env` の `DATABASE_URL` 未設定、または `npm run db:migrate:dev` 未実行が原因。手順 4 と 5 を確認してください。
 - **Socket.IO 接続後すぐ切断される (`UNAUTHORIZED`)**: `NEXTAUTH_SECRET` が未設定、またはログイン前にボードへ接続している可能性があります。サインイン後に再試行してください。
@@ -157,6 +195,13 @@ npm run db:seed:dev
 ```
 
 冪等なので何度実行しても重複しません。
+
+投入後は下記アカウントでログインできます。
+
+| ユーザー | メールアドレス | パスワード |
+| --- | --- | --- |
+| Alice | `alice@example.com` | `password123` |
+| Bob | `bob@example.com` | `password123` |
 
 ### 4. アプリ起動
 

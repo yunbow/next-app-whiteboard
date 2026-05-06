@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
+import { LayoutDashboard } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
-  HomeIcon,
   BoardIcon,
   UserIcon,
   SettingsIcon,
@@ -13,16 +13,16 @@ import {
 import { useTranslations } from "@/lib/i18n";
 
 type NavItem = {
-  labelKey: "home" | "boards" | "profile" | "settings";
+  labelKey: "dashboard" | "boards" | "profile" | "settings";
   href: string;
   icon: React.ReactNode;
   authRequired?: boolean;
 };
 
 const getNavItems = (userId?: string): NavItem[] => [
-  { labelKey: "home", href: "/home", icon: <HomeIcon /> },
+  { labelKey: "dashboard", href: "/dashboard", icon: <LayoutDashboard className="h-5 w-5" /> },
   { labelKey: "boards", href: "/boards", icon: <BoardIcon />, authRequired: true },
-  { labelKey: "profile", href: userId ? `/users/${userId}` : "/home", icon: <UserIcon />, authRequired: true },
+  { labelKey: "profile", href: userId ? `/users/${userId}` : "/dashboard", icon: <UserIcon />, authRequired: true },
   { labelKey: "settings", href: "/settings", icon: <SettingsIcon />, authRequired: true },
 ];
 

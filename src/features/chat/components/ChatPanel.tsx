@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import Link from "next/link";
 import { Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,6 +9,17 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
 import { createChatMessage, getChatMessages } from "../server/chat-actions";
 import { Socket } from "socket.io-client";
+
+const PALETTE = [
+  "bg-blue-500", "bg-emerald-500", "bg-violet-500",
+  "bg-orange-500", "bg-pink-500", "bg-teal-500",
+  "bg-rose-500", "bg-indigo-500",
+];
+function avatarColor(userId: string) {
+  let h = 0;
+  for (let i = 0; i < userId.length; i++) h = userId.charCodeAt(i) + ((h << 5) - h);
+  return PALETTE[Math.abs(h) % PALETTE.length];
+}
 
 interface ChatPanelProps {
   boardId: string;
@@ -129,14 +141,26 @@ export function ChatPanel({ boardId, userId, userName, socket, onClose }: ChatPa
           ) : (
             messages.map((message) => {
               const isOwnMessage = message.userId === userId;
+              const displayName = message.user.name || "名前未設定";
               return (
                 <div
                   key={message.id}
                   className={`flex flex-col ${isOwnMessage ? "items-end" : "items-start"}`}
                 >
-                  <div className="text-xs text-muted-foreground mb-1">
-                    {message.user.name || (message.user.username ? `@${message.user.username}` : "名前未設定")} • {formatTime(message.createdAt)}
-                  </div>
+                  {/* アバター + 名前 (クリックでプロフィールへ) */}
+                  <Link
+                    href={`/users/${message.userId}`}
+                    className={`flex items-center gap-1.5 mb-1 group ${isOwnMessage ? "flex-row-reverse" : "flex-row"}`}
+                  >
+                    <div
+                      className={`w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px] font-bold shrink-0 ${avatarColor(message.userId)}`}
+                    >
+                      {displayName[0]?.toUpperCase() ?? "?"}
+                    </div>
+                    <span className="text-xs text-muted-foreground group-hover:text-foreground group-hover:underline transition-colors">
+                      {displayName} • {formatTime(message.createdAt)}
+                    </span>
+                  </Link>
                   <div
                     className={`max-w-[80%] px-3 py-2 rounded-lg ${
                       isOwnMessage

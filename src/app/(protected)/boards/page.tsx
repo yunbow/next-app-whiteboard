@@ -37,7 +37,7 @@ export default async function BoardsPage() {
   });
 
   return (
-    <div className="container max-w-4xl py-6">
+    <div className="max-w-4xl pb-6">
       <div className="flex justify-between items-center mb-8">
         <h1 className="text-3xl font-bold">マイボード</h1>
         <div className="flex gap-2">
@@ -69,7 +69,7 @@ export default async function BoardsPage() {
             <Link
               key={board.id}
               href={`/boards/${board.id}`}
-              className="border rounded-lg p-6 hover:shadow-lg transition-shadow"
+              className="border rounded-lg p-6 hover:shadow-lg transition-shadow bg-white"
             >
               <h2 className="text-xl font-semibold mb-2">{board.title}</h2>
               {board.description && (

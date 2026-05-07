@@ -48,7 +48,14 @@ export async function generateMetadata(): Promise<Metadata> {
     robots: process.env.VERCEL_ENV === "production"
       ? { index: true, follow: true }
       : { index: false, follow: false },
-    icons: { icon: "/icon", apple: "/apple-icon" },
+    icons: {
+      icon: [
+        { url: "/favicon.png", type: "image/png", sizes: "32x32" },
+      ],
+      apple: [
+        { url: "/apple-icon.png", type: "image/png", sizes: "180x180" },
+      ],
+    },
   };
 }
 

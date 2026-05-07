@@ -195,6 +195,7 @@ export type Translations = {
   };
   landing: {
     hero: {
+      badge: string;
       title: string;
       subtitle: string;
       cta: string;
@@ -218,6 +219,20 @@ export type Translations = {
     cta: {
       title: string;
       button: string;
+    };
+    details: {
+      comments: {
+        title: string;
+        description: string;
+      };
+      cursors: {
+        title: string;
+        description: string;
+      };
+      permissions: {
+        title: string;
+        description: string;
+      };
     };
   };
   error: {
@@ -469,6 +484,7 @@ export const ja: Translations = {
   // Landing Page
   landing: {
     hero: {
+      badge: "リアルタイム共同ホワイトボード",
       title: "アイデアを共有しよう",
       subtitle: "リアルタイムで共同作業できるオンラインホワイトボード。チームでのブレインストーミングやプロジェクト計画に最適。",
       cta: "無料で始める",
@@ -492,6 +508,20 @@ export const ja: Translations = {
     cta: {
       title: "今すぐ始めましょう",
       button: "無料で始める",
+    },
+    details: {
+      comments: {
+        title: "コメントと反応",
+        description: "ボード上の文脈を保ったまま会話できます。",
+      },
+      cursors: {
+        title: "マルチカーソル",
+        description: "誰がどこを見ているかを自然に把握できます。",
+      },
+      permissions: {
+        title: "権限管理",
+        description: "オーナー、編集者、閲覧者をボードごとに管理できます。",
+      },
     },
   },
 

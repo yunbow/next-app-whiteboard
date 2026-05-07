@@ -21,6 +21,7 @@ import {
   UserIcon,
   SettingsIcon,
 } from "./icons";
+import { BrandLogo } from "./BrandLogo";
 import { useTranslations } from "@/lib/i18n";
 
 type NavItem = {
@@ -76,10 +77,34 @@ export function Sidebar() {
         aria-label="Sidebar navigation"
       >
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b">
+        <div
+          className={cn(
+            "flex border-b",
+            isCollapsed
+              ? "flex-col items-center gap-2 p-3"
+              : "items-center justify-between p-4"
+          )}
+        >
           {!isCollapsed && (
-            <Link href="/dashboard" className="font-bold text-lg">
-              {t("common.appName")}
+            <Link href="/dashboard" aria-label={t("accessibility.homeLink")}>
+              <BrandLogo
+                label={t("common.appName")}
+                imageClassName="h-8 w-8"
+                labelClassName="text-lg"
+              />
+            </Link>
+          )}
+          {isCollapsed && (
+            <Link
+              href="/dashboard"
+              aria-label={t("accessibility.homeLink")}
+              className="mx-auto"
+            >
+              <BrandLogo
+                label={t("common.appName")}
+                showLabel={false}
+                imageClassName="h-8 w-8"
+              />
             </Link>
           )}
           <Button
@@ -87,7 +112,7 @@ export function Sidebar() {
             size="icon"
             onClick={() => setIsCollapsed(!isCollapsed)}
             aria-label={isCollapsed ? t("sidebar.expand") : t("sidebar.collapse")}
-            className={cn(isCollapsed && "mx-auto")}
+            className={cn(isCollapsed && "h-8 w-8")}
           >
             {isCollapsed ? (
               <ChevronRight className="h-4 w-4" aria-hidden="true" />

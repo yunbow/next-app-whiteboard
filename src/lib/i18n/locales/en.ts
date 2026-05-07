@@ -229,6 +229,7 @@ export const en: Translations = {
   // Landing Page
   landing: {
     hero: {
+      badge: "Real-time collaborative whiteboard",
       title: "Share Your Ideas",
       subtitle: "Real-time collaborative online whiteboard. Perfect for team brainstorming and project planning.",
       cta: "Get started for free",
@@ -252,6 +253,20 @@ export const en: Translations = {
     cta: {
       title: "Get Started Now",
       button: "Get started for free",
+    },
+    details: {
+      comments: {
+        title: "Comments and reactions",
+        description: "Keep conversations attached to the right spot on the board.",
+      },
+      cursors: {
+        title: "Multi-cursor presence",
+        description: "See where collaborators are focused without interrupting flow.",
+      },
+      permissions: {
+        title: "Role-based access",
+        description: "Manage owners, editors, and viewers for each board.",
+      },
     },
   },
 

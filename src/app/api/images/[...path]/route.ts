@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { readFile } from "fs/promises";
-import { join } from "path";
+import { join, resolve, sep } from "path";
 import { existsSync } from "fs";
 
 export async function GET(
@@ -19,12 +19,11 @@ export async function GET(
     const imagePath = path.join("/");
 
     // Security: Prevent path traversal attacks
-    if (imagePath.includes("..")) {
+    const base = resolve(join(process.cwd(), "public"));
+    const fullPath = resolve(join(process.cwd(), "public", imagePath));
+    if (!fullPath.startsWith(base + sep) && fullPath !== base) {
       return new NextResponse("Invalid path", { status: 400 });
     }
-
-    // Construct the full file path
-    const fullPath = join(process.cwd(), "public", imagePath);
 
     // Check if file exists
     if (!existsSync(fullPath)) {

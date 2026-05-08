@@ -1,16 +1,23 @@
 "use server";
 
 import { hash } from "bcryptjs";
+import { headers } from "next/headers";
 import { signIn } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { loginSchema, registerSchema } from "../schema/auth-schema";
 import type { ActionResult } from "@/lib/types/action-result";
 import { logger } from "@/lib/logger";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 export async function loginAction(
   email: string,
   password: string
 ): Promise<ActionResult> {
+  const ip = (await headers()).get("x-forwarded-for") ?? "unknown";
+  if (!checkRateLimit(`auth:login:${ip}`, { limit: 10, interval: 60_000 })) {
+    return { success: false, error: "Too many attempts. Please try again later." };
+  }
+
   try {
     const validated = loginSchema.parse({ email, password });
 
@@ -51,6 +58,11 @@ export async function registerAction(
   password: string,
   confirmPassword: string
 ): Promise<ActionResult> {
+  const ip = (await headers()).get("x-forwarded-for") ?? "unknown";
+  if (!checkRateLimit(`auth:register:${ip}`, { limit: 5, interval: 60_000 })) {
+    return { success: false, error: "Too many attempts. Please try again later." };
+  }
+
   try {
     const validated = registerSchema.parse({ name, email, password, confirmPassword });
 

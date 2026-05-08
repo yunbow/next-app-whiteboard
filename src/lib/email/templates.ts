@@ -1,5 +1,14 @@
 import "server-only";
 
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
 export function getVerificationEmailTemplate(
   name: string,
   verificationUrl: string
@@ -14,10 +23,10 @@ export function getVerificationEmailTemplate(
       <body style="font-family: sans-serif; line-height: 1.6; color: #333;">
         <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
           <h1 style="color: #2563eb;">メールアドレスの確認</h1>
-          <p>こんにちは、${name}さん</p>
+          <p>こんにちは、${escapeHtml(name)}さん</p>
           <p>以下のリンクをクリックして、メールアドレスの確認を完了してください。</p>
           <p style="margin: 30px 0;">
-            <a href="${verificationUrl}" 
+            <a href="${escapeHtml(verificationUrl)}"
                style="background-color: #2563eb; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">
               メールアドレスを確認する
             </a>
@@ -46,10 +55,10 @@ export function getPasswordResetEmailTemplate(
       <body style="font-family: sans-serif; line-height: 1.6; color: #333;">
         <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
           <h1 style="color: #2563eb;">パスワードのリセット</h1>
-          <p>こんにちは、${name}さん</p>
+          <p>こんにちは、${escapeHtml(name)}さん</p>
           <p>以下のリンクをクリックして、パスワードをリセットしてください。</p>
           <p style="margin: 30px 0;">
-            <a href="${resetUrl}" 
+            <a href="${escapeHtml(resetUrl)}"
                style="background-color: #2563eb; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">
               パスワードをリセットする
             </a>

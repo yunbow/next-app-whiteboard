@@ -12,6 +12,7 @@ import {
   UpdateBoardInput,
 } from "../schema/board-schema";
 import type { WhiteboardObject } from "@/features/whiteboard/types";
+import { PLAN_LIMITS } from "@/lib/stripe/plan-limits";
 
 export async function createBoard(
   input: CreateBoardInput
@@ -24,6 +25,22 @@ export async function createBoard(
     }
 
     const validated = CreateBoardSchema.parse(input);
+
+    // プランに応じたボード枚数チェック
+    const userRecord = await prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: { plan: true },
+    });
+    const limits = PLAN_LIMITS[userRecord?.plan ?? "FREE"];
+    if (limits.maxBoards !== Infinity) {
+      const boardCount = await prisma.board.count({ where: { ownerId: session.user.id } });
+      if (boardCount >= limits.maxBoards) {
+        return {
+          success: false,
+          error: `現在のプランでは最大 ${limits.maxBoards} 枚までボードを作成できます。プランをアップグレードしてください。`,
+        };
+      }
+    }
 
     const board = await prisma.board.create({
       data: {

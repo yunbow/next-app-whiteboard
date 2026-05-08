@@ -4,8 +4,9 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import Link from "next/link";
 import {
   ArrowLeft, Save, Undo, Redo, Trash2,
-  Download, ZoomIn, ZoomOut, Grid, Layers, MessageSquare, Cloud, MessageCircle, ThumbsUp, BarChart3
+  Download, ZoomIn, ZoomOut, Grid, Layers, Cloud, MessageCircle, BarChart3, Lock,
 } from "lucide-react";
+import type { Plan } from "@prisma/client";
 import { useSocket } from "@/features/whiteboard/hooks/useSocket";
 import { useAutoSave } from "@/features/whiteboard/hooks/useAutoSave";
 import { WhiteboardCanvas } from "@/features/whiteboard/components/WhiteboardCanvas";
@@ -22,6 +23,7 @@ import { PollResults } from "@/features/chat/components/PollResults";
 import type { Tool, ToolSettings, WhiteboardObject, Comment, User } from "@/features/whiteboard/types";
 import { saveBoardObjectsAction } from "@/features/board/server/board-actions";
 import { exportToPNG, exportToJPG, exportToPDF, exportToSVG } from "@/features/whiteboard/utils/export";
+import { PLAN_LIMITS } from "@/lib/stripe/plan-limits";
 import { toast } from "sonner";
 
 interface WhiteboardClientProps {
@@ -30,6 +32,7 @@ interface WhiteboardClientProps {
   boardDescription: string | null;
   userId: string;
   userName: string;
+  userPlan: Plan;
   initialObjects: any[];
 }
 
@@ -39,9 +42,15 @@ export function WhiteboardClient({
   boardDescription,
   userId,
   userName,
+  userPlan,
   initialObjects,
 }: WhiteboardClientProps) {
   const { socket, isConnected } = useSocket();
+  const limits = PLAN_LIMITS[userPlan];
+
+  // リアルタイムコラボ: Basic+ のみ socket を有効化
+  const effectiveSocket = limits.canCollaborate ? socket : null;
+
   const [tool, setTool] = useState<Tool>("pen");
   const [toolSettings, setToolSettings] = useState<ToolSettings>({
     color: "#000000",
@@ -73,68 +82,49 @@ export function WhiteboardClient({
   const [viewportX, setViewportX] = useState(0);
   const [viewportY, setViewportY] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  
-  // チャット・投票
+
   const [showChat, setShowChat] = useState(false);
   const [showPollPanel, setShowPollPanel] = useState(false);
   const [activePollId, setActivePollId] = useState<string | null>(null);
-  
-  // 履歴管理（初期オブジェクトがあれば履歴の最初に入れる）
+
   const [history, setHistory] = useState<WhiteboardObject[][]>(() =>
     objects.length > 0 ? [objects] : []
   );
   const [historyIndex, setHistoryIndex] = useState(objects.length > 0 ? 0 : -1);
   const isUndoRedoRef = useRef(false);
 
-  // 自動保存
   const handleAutoSave = useCallback(async () => {
     if (objects.length === 0) return;
-    
     try {
       await saveBoardObjectsAction(boardId, objects);
-      console.log("Auto-saved");
     } catch (error) {
       console.error("Auto-save failed:", error);
     }
   }, [boardId, objects]);
 
-  useAutoSave(handleAutoSave, 30000); // 30秒ごとに自動保存
+  useAutoSave(handleAutoSave, 30000);
 
   useEffect(() => {
-    if (!socket) return;
+    if (!effectiveSocket) return;
     const onUsersList = (users: User[]) => setOnlineUsers(users);
     const onUserJoined = (user: User) =>
       setOnlineUsers((prev) => [...prev.filter((u) => u.socketId !== user.socketId), user]);
     const onUserLeft = ({ socketId }: { socketId: string }) =>
       setOnlineUsers((prev) => prev.filter((u) => u.socketId !== socketId));
-    socket.on("users-list", onUsersList);
-    socket.on("user-joined", onUserJoined);
-    socket.on("user-left", onUserLeft);
+    effectiveSocket.on("users-list", onUsersList);
+    effectiveSocket.on("user-joined", onUserJoined);
+    effectiveSocket.on("user-left", onUserLeft);
     return () => {
-      socket.off("users-list", onUsersList);
-      socket.off("user-joined", onUserJoined);
-      socket.off("user-left", onUserLeft);
+      effectiveSocket.off("users-list", onUsersList);
+      effectiveSocket.off("user-joined", onUserJoined);
+      effectiveSocket.off("user-left", onUserLeft);
     };
-  }, [socket]);
+  }, [effectiveSocket]);
 
-  // 書き込み経路の単一エントリポイント。
-  // 配列を直接渡しても、prev を受け取って次の配列を返す関数形式で渡しても受理する。
-  // 全ての mutation（ボタン操作・Canvas からのコールバック・画像追加など）をここに集約することで、
-  // 履歴への push が構造的に強制される。旧実装は各 handler が setObjects を直に呼んで履歴をバイパスしていた。
-  //
-  // 参照一致で変更判定する（旧 JSON.stringify 比較は描画毎の hot path で O(n) シリアライズを発生させていた）。
-  // 呼び出し側は「変更した場合は新しい配列を返す／変更しない場合は prev を返す」規約を守る。
   const handleObjectsChange = useCallback(
-    (
-      next:
-        | WhiteboardObject[]
-        | ((prev: WhiteboardObject[]) => WhiteboardObject[])
-    ) => {
+    (next: WhiteboardObject[] | ((prev: WhiteboardObject[]) => WhiteboardObject[])) => {
       setObjects((prevObjects) => {
-        const newObjects =
-          typeof next === "function" ? next(prevObjects) : next;
-
-        // 参照が同じ = 変更なし。undo/redo 経路でも履歴 push は不要。
+        const newObjects = typeof next === "function" ? next(prevObjects) : next;
         if (!isUndoRedoRef.current && prevObjects !== newObjects) {
           setHistory((prevHistory) => {
             const newHistory = prevHistory.slice(0, historyIndex + 1);
@@ -173,18 +163,15 @@ export function WhiteboardClient({
 
   const handleClearAll = useCallback(() => {
     if (confirm("すべてのオブジェクトを削除しますか？")) {
-      // handleObjectsChange 経由にすることで undo で元に戻せる。
       handleObjectsChange([]);
-      if (socket) {
+      if (effectiveSocket) {
         objects.forEach((obj) => {
-          socket.emit("object-delete", { boardId, objectId: obj.id });
+          effectiveSocket.emit("object-delete", { boardId, objectId: obj.id });
         });
       }
     }
-  }, [objects, socket, boardId, handleObjectsChange]);
+  }, [objects, effectiveSocket, boardId, handleObjectsChange]);
 
-  // 他の handler と一貫して useCallback でメモ化。
-  // 子コンポーネント（ボタン等）に props として渡された場合の無駄な再レンダー / memo 破壊を防ぐ。
   const handleSave = useCallback(async () => {
     setIsSaving(true);
     try {
@@ -194,7 +181,7 @@ export function WhiteboardClient({
       } else {
         toast.error(typeof result.error === "string" ? result.error : result.error.message);
       }
-    } catch (error) {
+    } catch {
       toast.error("保存に失敗しました");
     } finally {
       setIsSaving(false);
@@ -208,8 +195,6 @@ export function WhiteboardClient({
     input.onchange = async (e) => {
       const file = (e.target as HTMLInputElement).files?.[0];
       if (!file) return;
-
-      // 画像をBase64に変換
       const reader = new FileReader();
       reader.onload = (event) => {
         const img = new Image();
@@ -233,10 +218,9 @@ export function WhiteboardClient({
             createdAt: now,
             updatedAt: now,
           };
-
           handleObjectsChange((prev) => [...prev, newObject]);
-          if (socket) {
-            socket.emit("object-create", { boardId, object: newObject });
+          if (effectiveSocket) {
+            effectiveSocket.emit("object-create", { boardId, object: newObject });
           }
           toast.success("画像を追加しました");
         };
@@ -245,81 +229,67 @@ export function WhiteboardClient({
       reader.readAsDataURL(file);
     };
     input.click();
-  }, [boardId, socket, userId, handleObjectsChange]);
+  }, [boardId, effectiveSocket, userId, handleObjectsChange]);
 
-  const handleZoomIn = () => {
-    setZoom((prev) => Math.min(prev + 0.1, 3));
-  };
+  const handleZoomIn = () => setZoom((prev) => Math.min(prev + 0.1, 3));
+  const handleZoomOut = () => setZoom((prev) => Math.max(prev - 0.1, 0.1));
+  const handleZoomReset = () => setZoom(1);
 
-  const handleZoomOut = () => {
-    setZoom((prev) => Math.max(prev - 0.1, 0.1));
-  };
-
-  const handleZoomReset = () => {
-    setZoom(1);
-  };
+  // プランゲート: 機能がロックされている場合にアップグレード誘導 toast を表示
+  const handleUpgradeRequired = useCallback((feature: string, requiredPlan: "BASIC" | "PREMIUM") => {
+    const planName = requiredPlan === "BASIC" ? "Basicプラン" : "Premiumプラン";
+    toast(`${feature}は${planName}で利用できます`, {
+      action: {
+        label: "アップグレード",
+        onClick: () => { window.location.href = "/settings/billing"; },
+      },
+    });
+  }, []);
 
   const handleExportPNG = () => {
-    if (canvasRef.current) {
-      exportToPNG(canvasRef.current, boardTitle);
-      toast.success("PNGとしてエクスポートしました");
-    }
+    if (!limits.canExport) { handleUpgradeRequired("エクスポート", "PREMIUM"); return; }
+    if (canvasRef.current) { exportToPNG(canvasRef.current, boardTitle); toast.success("PNGとしてエクスポートしました"); }
     setShowExportMenu(false);
   };
 
   const handleExportJPG = () => {
-    if (canvasRef.current) {
-      exportToJPG(canvasRef.current, boardTitle);
-      toast.success("JPGとしてエクスポートしました");
-    }
+    if (!limits.canExport) { handleUpgradeRequired("エクスポート", "PREMIUM"); return; }
+    if (canvasRef.current) { exportToJPG(canvasRef.current, boardTitle); toast.success("JPGとしてエクスポートしました"); }
     setShowExportMenu(false);
   };
 
   const handleExportPDF = async () => {
+    if (!limits.canExport) { handleUpgradeRequired("エクスポート", "PREMIUM"); return; }
     if (canvasRef.current) {
-      try {
-        await exportToPDF(canvasRef.current, boardTitle);
-        toast.success("PDFとしてエクスポートしました");
-      } catch (error) {
-        toast.error("PDFエクスポートに失敗しました");
-      }
+      try { await exportToPDF(canvasRef.current, boardTitle); toast.success("PDFとしてエクスポートしました"); }
+      catch { toast.error("PDFエクスポートに失敗しました"); }
     }
     setShowExportMenu(false);
   };
 
   const handleExportSVG = () => {
-    try {
-      exportToSVG(objects, 2000, 1500, boardTitle);
-      toast.success("SVGとしてエクスポートしました");
-    } catch (error) {
-      toast.error("SVGエクスポートに失敗しました");
-    }
+    if (!limits.canExport) { handleUpgradeRequired("エクスポート", "PREMIUM"); return; }
+    try { exportToSVG(objects, 2000, 1500, boardTitle); toast.success("SVGとしてエクスポートしました"); }
+    catch { toast.error("SVGエクスポートに失敗しました"); }
     setShowExportMenu(false);
   };
 
   const handleApplyTemplate = useCallback((templateObjects: WhiteboardObject[]) => {
-    // テンプレートから流し込むオブジェクトに updatedAt をスタンプ。
-    // LWW の判定が壊れないよう、既存/他ユーザー由来のオブジェクトより「今」であることを保証する。
     const now = Date.now();
     const stamped = templateObjects.map((o) => ({ ...o, updatedAt: now }));
     handleObjectsChange((prev) => [...prev, ...stamped]);
-    if (socket) {
+    if (effectiveSocket) {
       stamped.forEach((obj) => {
-        socket.emit("object-create", { boardId, object: obj });
+        effectiveSocket.emit("object-create", { boardId, object: obj });
       });
     }
     toast.success("テンプレートを適用しました");
-  }, [socket, boardId, handleObjectsChange]);
+  }, [effectiveSocket, boardId, handleObjectsChange]);
 
   const handleAddComment = useCallback((objectId: string, text: string, x: number, y: number) => {
     const newComment: Comment = {
       id: `${Date.now()}-${Math.random()}`,
-      objectId,
-      userId,
-      userName,
-      text,
-      x,
-      y,
+      objectId, userId, userName, text, x, y,
       createdAt: Date.now(),
       resolved: false,
     };
@@ -328,9 +298,7 @@ export function WhiteboardClient({
   }, [userId, userName]);
 
   const handleResolveComment = useCallback((commentId: string) => {
-    setComments((prev) =>
-      prev.map((c) => (c.id === commentId ? { ...c, resolved: true } : c))
-    );
+    setComments((prev) => prev.map((c) => (c.id === commentId ? { ...c, resolved: true } : c)));
     toast.success("コメントを解決済みにしました");
   }, []);
 
@@ -339,40 +307,29 @@ export function WhiteboardClient({
     toast.success("コメントを削除しました");
   }, []);
 
-  const handleSelectObject = useCallback((id: string) => {
-    setSelectedObjectIds([id]);
-  }, []);
+  const handleSelectObject = useCallback((id: string) => setSelectedObjectIds([id]), []);
 
   const handleToggleLock = useCallback((id: string) => {
-    handleObjectsChange((prev) =>
-      prev.map((obj) => (obj.id === id ? { ...obj, locked: !obj.locked } : obj))
-    );
+    handleObjectsChange((prev) => prev.map((obj) => (obj.id === id ? { ...obj, locked: !obj.locked } : obj)));
   }, [handleObjectsChange]);
 
-  // lock とは別の意味（編集不可 vs 描画しない）。hidden フラグを独立させた。
-  // undefined は未設定 = 表示として扱う。
   const handleToggleVisibility = useCallback((id: string) => {
     handleObjectsChange((prev) =>
-      prev.map((obj) =>
-        obj.id === id ? { ...obj, hidden: !(obj.hidden ?? false) } : obj
-      )
+      prev.map((obj) => (obj.id === id ? { ...obj, hidden: !(obj.hidden ?? false) } : obj))
     );
   }, [handleObjectsChange]);
 
   const handleDeleteObject = useCallback((id: string) => {
     handleObjectsChange((prev) => prev.filter((obj) => obj.id !== id));
-    if (socket) {
-      socket.emit("object-delete", { boardId, objectId: id });
+    if (effectiveSocket) {
+      effectiveSocket.emit("object-delete", { boardId, objectId: id });
     }
-  }, [socket, boardId, handleObjectsChange]);
+  }, [effectiveSocket, boardId, handleObjectsChange]);
 
-  // Move は各要素の layer 値も更新するため、既存オブジェクトの mutation ではなく
-  // スプレッドで新オブジェクトを作る（history に入れた古い配列を汚染しない）。
   const handleMoveUp = useCallback((id: string) => {
     handleObjectsChange((prev) => {
       const index = prev.findIndex((obj) => obj.id === id);
       if (index === -1 || index === prev.length - 1) return prev;
-
       const newObjects = [...prev];
       newObjects[index] = { ...prev[index + 1], layer: index };
       newObjects[index + 1] = { ...prev[index], layer: index + 1 };
@@ -384,7 +341,6 @@ export function WhiteboardClient({
     handleObjectsChange((prev) => {
       const index = prev.findIndex((obj) => obj.id === id);
       if (index === -1 || index === 0) return prev;
-
       const newObjects = [...prev];
       newObjects[index] = { ...prev[index - 1], layer: index };
       newObjects[index - 1] = { ...prev[index], layer: index - 1 };
@@ -395,7 +351,6 @@ export function WhiteboardClient({
   const handleViewportChange = useCallback((x: number, y: number) => {
     setViewportX(x);
     setViewportY(y);
-    // スクロール位置を更新
     const mainElement = document.querySelector("main");
     if (mainElement) {
       mainElement.scrollLeft = x * zoom;
@@ -409,158 +364,182 @@ export function WhiteboardClient({
       <header className="border-b bg-white">
         <div className="flex justify-between items-center p-4">
           <div className="flex items-center gap-4">
-            <Link
-              href="/boards"
-              className="p-2 hover:bg-gray-100 rounded"
-              title="ボード一覧に戻る"
-            >
+            <Link href="/boards" className="p-2 hover:bg-gray-100 rounded" title="ボード一覧に戻る">
               <ArrowLeft size={20} />
             </Link>
             <div>
               <h1 className="text-xl font-bold">{boardTitle}</h1>
               {boardDescription && (
-                <p className="text-sm text-muted-foreground">
-                  {boardDescription}
-                </p>
+                <p className="text-sm text-muted-foreground">{boardDescription}</p>
               )}
             </div>
           </div>
+
           <div className="flex items-center gap-4">
-            <OnlineUsers users={onlineUsers} currentUserId={userId} />
-            <div className="flex items-center gap-2">
-              <div
-                className={`w-2 h-2 rounded-full ${
-                  isConnected ? "bg-green-500" : "bg-red-500"
-                }`}
-                title={isConnected ? "接続中" : "切断"}
-              />
-              <span className="text-sm text-muted-foreground">
-                {isConnected ? "接続中" : "切断"}
+            {/* オンラインユーザー: Basic+ のみ */}
+            {limits.canCollaborate ? (
+              <OnlineUsers users={onlineUsers} currentUserId={userId} />
+            ) : (
+              <span className="text-xs text-muted-foreground px-2 py-1 bg-muted rounded">
+                ソロモード
               </span>
-            </div>
+            )}
+
+            {/* 接続状態 */}
+            {limits.canCollaborate && (
+              <div className="flex items-center gap-2">
+                <div
+                  className={`w-2 h-2 rounded-full ${isConnected ? "bg-green-500" : "bg-red-500"}`}
+                  title={isConnected ? "接続中" : "切断"}
+                />
+                <span className="text-sm text-muted-foreground">
+                  {isConnected ? "接続中" : "切断"}
+                </span>
+              </div>
+            )}
+
             <div className="flex gap-2">
-              <button
-                onClick={handleUndo}
-                disabled={historyIndex <= 0}
-                className="p-2 hover:bg-gray-100 rounded disabled:opacity-30 disabled:cursor-not-allowed"
-                title="元に戻す (Ctrl+Z)"
-              >
+              {/* Undo / Redo / Clear */}
+              <button onClick={handleUndo} disabled={historyIndex <= 0}
+                className="p-2 hover:bg-gray-100 rounded disabled:opacity-30 disabled:cursor-not-allowed" title="元に戻す">
                 <Undo size={20} />
               </button>
-              <button
-                onClick={handleRedo}
-                disabled={historyIndex >= history.length - 1}
-                className="p-2 hover:bg-gray-100 rounded disabled:opacity-30 disabled:cursor-not-allowed"
-                title="やり直し (Ctrl+Shift+Z)"
-              >
+              <button onClick={handleRedo} disabled={historyIndex >= history.length - 1}
+                className="p-2 hover:bg-gray-100 rounded disabled:opacity-30 disabled:cursor-not-allowed" title="やり直し">
                 <Redo size={20} />
               </button>
-              <button
-                onClick={handleClearAll}
-                className="p-2 hover:bg-gray-100 rounded text-red-600"
-                title="すべてクリア"
-              >
+              <button onClick={handleClearAll} className="p-2 hover:bg-gray-100 rounded text-red-600" title="すべてクリア">
                 <Trash2 size={20} />
               </button>
+
               <div className="border-l mx-2" />
-              <button
-                onClick={handleZoomOut}
-                className="p-2 hover:bg-gray-100 rounded"
-                title="ズームアウト"
-              >
+
+              {/* ズーム */}
+              <button onClick={handleZoomOut} className="p-2 hover:bg-gray-100 rounded" title="ズームアウト">
                 <ZoomOut size={20} />
               </button>
-              <button
-                onClick={handleZoomReset}
-                className="px-3 py-2 hover:bg-gray-100 rounded text-sm"
-                title="ズームリセット"
-              >
+              <button onClick={handleZoomReset} className="px-3 py-2 hover:bg-gray-100 rounded text-sm" title="ズームリセット">
                 {Math.round(zoom * 100)}%
               </button>
-              <button
-                onClick={handleZoomIn}
-                className="p-2 hover:bg-gray-100 rounded"
-                title="ズームイン"
-              >
+              <button onClick={handleZoomIn} className="p-2 hover:bg-gray-100 rounded" title="ズームイン">
                 <ZoomIn size={20} />
               </button>
+
               <div className="border-l mx-2" />
-              <button
-                onClick={() => setShowGrid(!showGrid)}
-                className={`p-2 rounded ${showGrid ? "bg-blue-100 text-blue-600" : "hover:bg-gray-100"}`}
-                title="グリッド表示"
-              >
+
+              {/* グリッド */}
+              <button onClick={() => setShowGrid(!showGrid)}
+                className={`p-2 rounded ${showGrid ? "bg-blue-100 text-blue-600" : "hover:bg-gray-100"}`} title="グリッド表示">
                 <Grid size={20} />
               </button>
-              <button
-                onClick={() => setShowLayers(!showLayers)}
-                className={`p-2 rounded ${showLayers ? "bg-blue-100 text-blue-600" : "hover:bg-gray-100"}`}
-                title="レイヤーパネル"
-              >
+
+              {/* レイヤー */}
+              <button onClick={() => setShowLayers(!showLayers)}
+                className={`p-2 rounded ${showLayers ? "bg-blue-100 text-blue-600" : "hover:bg-gray-100"}`} title="レイヤーパネル">
                 <Layers size={20} />
               </button>
-              <TemplatesPanel userId={userId} onApplyTemplate={handleApplyTemplate} />
+
+              {/* テンプレート: Basic+ */}
+              {limits.canUseTemplates ? (
+                <TemplatesPanel userId={userId} onApplyTemplate={handleApplyTemplate} />
+              ) : (
+                <div className="relative">
+                  <button
+                    onClick={() => handleUpgradeRequired("テンプレート", "BASIC")}
+                    className="p-2 hover:bg-gray-100 rounded opacity-60"
+                    title="テンプレート (Basicプランで利用可)"
+                  >
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" />
+                      <rect x="3" y="14" width="7" height="7" /><rect x="14" y="14" width="7" height="7" />
+                    </svg>
+                  </button>
+                  <Lock size={10} className="absolute top-1 right-1 text-amber-500" />
+                </div>
+              )}
+
               <div className="border-l mx-2" />
+
+              {/* エクスポート: Premium */}
               <div className="relative">
                 <button
                   onClick={() => setShowExportMenu(!showExportMenu)}
-                  className="p-2 hover:bg-gray-100 rounded"
-                  title="エクスポート"
+                  className={`p-2 hover:bg-gray-100 rounded ${!limits.canExport ? "opacity-60" : ""}`}
+                  title={limits.canExport ? "エクスポート" : "エクスポート (Premiumプランで利用可)"}
                 >
                   <Download size={20} />
                 </button>
+                {!limits.canExport && (
+                  <Lock size={10} className="absolute top-1 right-1 text-amber-500" />
+                )}
                 {showExportMenu && (
-                  <div className="absolute right-0 mt-2 w-48 bg-white border rounded-lg shadow-lg z-10">
-                    <button
-                      onClick={handleExportPNG}
-                      className="w-full px-4 py-2 text-left hover:bg-gray-100 rounded-t-lg"
-                    >
-                      PNG形式でエクスポート
-                    </button>
-                    <button
-                      onClick={handleExportJPG}
-                      className="w-full px-4 py-2 text-left hover:bg-gray-100"
-                    >
-                      JPG形式でエクスポート
-                    </button>
-                    <button
-                      onClick={handleExportPDF}
-                      className="w-full px-4 py-2 text-left hover:bg-gray-100"
-                    >
-                      PDF形式でエクスポート
-                    </button>
-                    <button
-                      onClick={handleExportSVG}
-                      className="w-full px-4 py-2 text-left hover:bg-gray-100 rounded-b-lg"
-                    >
-                      SVG形式でエクスポート
-                    </button>
+                  <div className="absolute right-0 mt-2 w-52 bg-white border rounded-lg shadow-lg z-10">
+                    {(["PNG", "JPG", "PDF", "SVG"] as const).map((fmt) => {
+                      const handlers = {
+                        PNG: handleExportPNG,
+                        JPG: handleExportJPG,
+                        PDF: handleExportPDF,
+                        SVG: handleExportSVG,
+                      };
+                      return (
+                        <button key={fmt} onClick={handlers[fmt]}
+                          className="w-full px-4 py-2 text-left hover:bg-gray-100 flex items-center justify-between first:rounded-t-lg last:rounded-b-lg">
+                          <span>{fmt}形式でエクスポート</span>
+                          {!limits.canExport && <Lock size={12} className="text-amber-500" />}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>
             </div>
+
             <div className="flex gap-2">
-              <button
-                onClick={() => setShowChat(!showChat)}
-                className={`p-2 rounded ${showChat ? "bg-blue-100 text-blue-600" : "hover:bg-gray-100"}`}
-                title="チャット"
-              >
-                <MessageCircle size={20} />
-              </button>
-              <button
-                onClick={() => setShowPollPanel(true)}
-                className="p-2 hover:bg-gray-100 rounded"
-                title="投票を作成"
-              >
-                <BarChart3 size={20} />
-              </button>
+              {/* チャット: Premium */}
+              <div className="relative">
+                <button
+                  onClick={() => limits.canChat ? setShowChat(!showChat) : handleUpgradeRequired("チャット", "PREMIUM")}
+                  className={`p-2 rounded ${showChat && limits.canChat ? "bg-blue-100 text-blue-600" : "hover:bg-gray-100"} ${!limits.canChat ? "opacity-60" : ""}`}
+                  title={limits.canChat ? "チャット" : "チャット (Premiumプランで利用可)"}
+                >
+                  <MessageCircle size={20} />
+                </button>
+                {!limits.canChat && <Lock size={10} className="absolute top-1 right-1 text-amber-500" />}
+              </div>
+
+              {/* 投票: Premium */}
+              <div className="relative">
+                <button
+                  onClick={() => limits.canPoll ? setShowPollPanel(true) : handleUpgradeRequired("投票", "PREMIUM")}
+                  className={`p-2 hover:bg-gray-100 rounded ${!limits.canPoll ? "opacity-60" : ""}`}
+                  title={limits.canPoll ? "投票を作成" : "投票 (Premiumプランで利用可)"}
+                >
+                  <BarChart3 size={20} />
+                </button>
+                {!limits.canPoll && <Lock size={10} className="absolute top-1 right-1 text-amber-500" />}
+              </div>
             </div>
-            <DriveDialog boardId={boardId} mode="save">
-              <button className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700">
+
+            {/* Google Drive: Premium */}
+            {limits.canUseDrive ? (
+              <DriveDialog boardId={boardId} mode="save">
+                <button className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700">
+                  <Cloud size={16} />
+                  Google Drive
+                </button>
+              </DriveDialog>
+            ) : (
+              <button
+                onClick={() => handleUpgradeRequired("Google Drive連携", "PREMIUM")}
+                className="flex items-center gap-2 px-4 py-2 bg-green-600/50 text-white rounded cursor-pointer"
+                title="Google Drive連携 (Premiumプランで利用可)"
+              >
                 <Cloud size={16} />
                 Google Drive
+                <Lock size={12} />
               </button>
-            </DriveDialog>
+            )}
+
             <button
               onClick={handleSave}
               disabled={isSaving}
@@ -584,20 +563,16 @@ export function WhiteboardClient({
 
       {/* キャンバス */}
       <main className="flex-1 overflow-auto bg-gray-100 p-4 relative">
-        <div 
+        <div
           className="flex justify-center"
-          style={{
-            transform: `scale(${zoom})`,
-            transformOrigin: "top center",
-            transition: "transform 0.2s",
-          }}
+          style={{ transform: `scale(${zoom})`, transformOrigin: "top center", transition: "transform 0.2s" }}
         >
           <WhiteboardCanvas
             ref={canvasRef}
             boardId={boardId}
             userId={userId}
             userName={userName}
-            socket={socket}
+            socket={effectiveSocket}
             tool={tool}
             toolSettings={toolSettings}
             initialObjects={objects}
@@ -610,18 +585,20 @@ export function WhiteboardClient({
           />
         </div>
 
-        {/* ミニマップ */}
-        <Minimap
-          objects={objects}
-          canvasWidth={1920}
-          canvasHeight={1080}
-          viewportX={viewportX}
-          viewportY={viewportY}
-          viewportWidth={800}
-          viewportHeight={600}
-          zoom={zoom}
-          onViewportChange={handleViewportChange}
-        />
+        {/* ミニマップ: Premium のみ */}
+        {limits.canUseMinimap && (
+          <Minimap
+            objects={objects}
+            canvasWidth={1920}
+            canvasHeight={1080}
+            viewportX={viewportX}
+            viewportY={viewportY}
+            viewportWidth={800}
+            viewportHeight={600}
+            zoom={zoom}
+            onViewportChange={handleViewportChange}
+          />
+        )}
 
         {/* レイヤーパネル */}
         {showLayers && (
@@ -637,28 +614,30 @@ export function WhiteboardClient({
           />
         )}
 
-        {/* コメントパネル */}
-        <CommentsPanel
-          comments={comments}
-          onAddComment={handleAddComment}
-          onResolveComment={handleResolveComment}
-          onDeleteComment={handleDeleteComment}
-        />
+        {/* コメントパネル: Basic+ のみ */}
+        {limits.canUseComments && (
+          <CommentsPanel
+            comments={comments}
+            onAddComment={handleAddComment}
+            onResolveComment={handleResolveComment}
+            onDeleteComment={handleDeleteComment}
+          />
+        )}
       </main>
 
-      {/* チャットパネル */}
-      {showChat && (
+      {/* チャットパネル: Premium のみ */}
+      {limits.canChat && showChat && (
         <ChatPanel
           boardId={boardId}
           userId={userId}
           userName={userName}
-          socket={socket}
+          socket={effectiveSocket}
           onClose={() => setShowChat(false)}
         />
       )}
 
-      {/* 投票作成パネル */}
-      {showPollPanel && (
+      {/* 投票作成パネル: Premium のみ */}
+      {limits.canPoll && showPollPanel && (
         <PollPanel
           boardId={boardId}
           onClose={() => setShowPollPanel(false)}
@@ -669,8 +648,8 @@ export function WhiteboardClient({
         />
       )}
 
-      {/* 投票結果パネル */}
-      {activePollId && (
+      {/* 投票結果パネル: Premium のみ */}
+      {limits.canPoll && activePollId && (
         <PollResults
           pollId={activePollId}
           onClose={() => setActivePollId(null)}

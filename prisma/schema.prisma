@@ -10,6 +10,14 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ==================== Billing ====================
+
+enum Plan {
+  FREE
+  BASIC
+  PREMIUM
+}
+
 // ==================== Authentication ====================
 
 model User {
@@ -22,6 +30,13 @@ model User {
   image          String?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
+
+  // Billing
+  plan                     Plan      @default(FREE)
+  stripeCustomerId         String?   @unique
+  stripeSubscriptionId     String?   @unique
+  stripeSubscriptionStatus String?
+  currentPeriodEnd         DateTime?
 
   // Relations
   accounts       Account[]

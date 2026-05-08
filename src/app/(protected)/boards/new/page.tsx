@@ -1,88 +1,68 @@
-"use client";
+import { auth } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { prisma } from "@/lib/prisma";
+import Link from "next/link";
+import { PLAN_LIMITS } from "@/lib/stripe/plan-limits";
+import { NewBoardForm } from "./NewBoardForm";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { createBoard } from "@/features/board/server/board-actions";
+export default async function NewBoardPage() {
+  const session = await auth();
+  if (!session) redirect("/login");
 
-export default function NewBoardPage() {
-  const router = useRouter();
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [userRecord, ownedCount] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: { plan: true },
+    }),
+    prisma.board.count({ where: { ownerId: session.user.id } }),
+  ]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    setLoading(true);
+  const plan = userRecord?.plan ?? "FREE";
+  const limits = PLAN_LIMITS[plan];
+  const isAtLimit = limits.maxBoards !== Infinity && ownedCount >= limits.maxBoards;
 
-    const result = await createBoard({ title, description });
+  if (isAtLimit) {
+    return (
+      <div className="min-h-screen p-8">
+        <div className="max-w-2xl mx-auto space-y-6">
+          <h1 className="text-3xl font-bold">新しいボードを作成</h1>
+          <div className="rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-950/20 p-6 space-y-4">
+            <p className="font-semibold text-amber-800 dark:text-amber-300">
+              ボードの作成上限（{limits.maxBoards}枚）に達しています
+            </p>
+            <p className="text-sm text-amber-700 dark:text-amber-400">
+              プランをアップグレードするか、既存のボードを削除してください。
+            </p>
+            <div className="flex gap-3">
+              <Link
+                href="/settings/billing"
+                className="px-4 py-2 bg-amber-500 text-white rounded-md hover:bg-amber-600 text-sm font-medium"
+              >
+                プランをアップグレード
+              </Link>
+              <Link
+                href="/boards"
+                className="px-4 py-2 border rounded-md hover:bg-muted text-sm"
+              >
+                ボード一覧に戻る
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
-    if (result.success) {
-      router.push(`/boards/${result.data.id}`);
-    } else {
-      setError(typeof result.error === "string" ? result.error : result.error.message);
-    }
-
-    setLoading(false);
-  };
+  const maxLabel = limits.maxBoards === Infinity ? "無制限" : String(limits.maxBoards);
 
   return (
     <div className="min-h-screen p-8">
       <div className="max-w-2xl mx-auto">
-        <h1 className="text-3xl font-bold mb-8">新しいボードを作成</h1>
-
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {error && (
-            <div className="p-3 text-sm text-red-600 bg-red-50 rounded-md">
-              {error}
-            </div>
-          )}
-
-          <div>
-            <label htmlFor="title" className="block text-sm font-medium mb-2">
-              タイトル
-            </label>
-            <input
-              id="title"
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              required
-              className="w-full px-3 py-2 border rounded-md"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="description" className="block text-sm font-medium mb-2">
-              説明（オプション）
-            </label>
-            <textarea
-              id="description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={4}
-              className="w-full px-3 py-2 border rounded-md"
-            />
-          </div>
-
-          <div className="flex gap-4">
-            <button
-              type="submit"
-              disabled={loading}
-              className="px-6 py-2 bg-primary text-primary-foreground rounded-md hover:opacity-90 disabled:opacity-50"
-            >
-              {loading ? "作成中..." : "作成"}
-            </button>
-            <button
-              type="button"
-              onClick={() => router.back()}
-              className="px-6 py-2 bg-secondary text-secondary-foreground rounded-md hover:opacity-90"
-            >
-              キャンセル
-            </button>
-          </div>
-        </form>
+        <h1 className="text-3xl font-bold mb-2">新しいボードを作成</h1>
+        <p className="text-sm text-muted-foreground mb-8">
+          {ownedCount} / {maxLabel} 枚使用中
+        </p>
+        <NewBoardForm />
       </div>
     </div>
   );

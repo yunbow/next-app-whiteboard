@@ -52,13 +52,15 @@ docker compose ps
 
 `STATUS` 列が `Up (healthy)` になっていれば OK です。`(starting)` の間は DB / MinIO への接続が失敗するため、healthy になるまで数秒待ってください。
 
-| サービス   | 用途             | ホスト側ポート |
-| ---------- | ---------------- | -------------- |
-| `db`       | PostgreSQL       | 54342          |
-| `minio`    | オブジェクトストレージ (S3 互換) | 9000 (API) / 9001 (管理コンソール) |
+| サービス       | 用途             | ホスト側ポート |
+| -------------- | ---------------- | -------------- |
+| `db`           | PostgreSQL       | 54342          |
+| `minio`        | オブジェクトストレージ (S3 互換) | 9000 (API) / 9001 (管理コンソール) |
+| `stripe-mock`  | Stripe API モック | 12111          |
 
 > MinIO の管理コンソール: `http://localhost:9001` (minioadmin / minioadmin)
 > `minio-init` コンテナが初回起動時にバケット `whiteboard` を自動作成します。
+> `stripe-mock` は Stripe API をローカルでシミュレートします。実際の課金は発生しません。
 
 ---
 
@@ -82,6 +84,10 @@ cp .env.example .env
 | `R2_BUCKET_NAME`      | `whiteboard`                                      | バケット名 (デフォルト値あり)     |
 | `R2_ENDPOINT`         | `http://localhost:9000`                           | MinIO エンドポイント (デフォルト値あり) |
 | `R2_PUBLIC_URL`       | `http://localhost:9000/whiteboard`                | 公開 URL (デフォルト値あり)       |
+| `STRIPE_SECRET_KEY`   | `sk_test_123`                                     | Stripe API キー (デフォルト値あり・stripe-mock 用) |
+| `STRIPE_MOCK_URL`     | `http://localhost:12111`                          | stripe-mock エンドポイント (デフォルト値あり) |
+| `STRIPE_PRICE_BASIC`  | `price_mock_basic`                                | Basic プラン Price ID (デフォルト値あり) |
+| `STRIPE_PRICE_PREMIUM`| `price_mock_premium`                              | Premium プラン Price ID (デフォルト値あり) |
 
 `AUTH_SECRET` のみ手動生成が必要です:
 
@@ -206,6 +212,8 @@ npm run db:seed:dev
 | `PrismaClientInitializationError` | `DATABASE_URL` 未設定 or `db:migrate:dev` 未実行 | 手順 5・6 を確認 |
 | Socket.IO 接続後すぐ切断 (`UNAUTHORIZED`) | `AUTH_SECRET` 未設定、またはログイン前に接続 | サインイン後に再試行 |
 | 画像アップロードで 503 | `R2_*` 環境変数が未設定、または MinIO コンテナ未起動 | `docker compose ps` で MinIO の状態を確認 |
+| Stripe Checkout でエラー | `stripe-mock` コンテナ未起動、または `STRIPE_MOCK_URL` 未設定 | `docker compose ps` で stripe-mock の状態を確認 |
+| Webhook 署名検証エラー | `STRIPE_WEBHOOK_SECRET` 未設定 | `stripe listen` で取得した `whsec_...` を `.env` に設定 |
 | `port is already allocated` | 該当ポートが他サービスで使用中 | `docker compose down` 後に再起動、または競合プロセスを特定して停止 |
 | `P1001: Can't reach database server` | コンテナがまだ healthy でない、またはポート不一致 | `docker compose ps` で healthy を確認 / `.env` の `DATABASE_URL` を確認 |
 | ポート 3000 が使用中 | 別プロセスが占有中 | 競合プロセスを停止するか、`server.mjs` の `port` と `AUTH_URL` / `NEXT_PUBLIC_APP_URL` を変更 |

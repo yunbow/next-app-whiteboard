@@ -16,38 +16,43 @@ export default async function BoardPage({
 
   const { id } = await params;
 
-  const board = await prisma.board.findUnique({
-    where: { id },
-    include: {
-      owner: {
-        select: {
-          name: true,
-          email: true,
+  const [board, userRecord] = await Promise.all([
+    prisma.board.findUnique({
+      where: { id },
+      include: {
+        owner: {
+          select: {
+            name: true,
+            email: true,
+          },
         },
-      },
-      members: {
-        include: {
-          user: {
-            select: {
-              name: true,
-              email: true,
+        members: {
+          include: {
+            user: {
+              select: {
+                name: true,
+                email: true,
+              },
             },
           },
         },
-      },
-      objects: {
-        orderBy: {
-          layer: "asc",
+        objects: {
+          orderBy: {
+            layer: "asc",
+          },
         },
       },
-    },
-  });
+    }),
+    prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: { plan: true },
+    }),
+  ]);
 
   if (!board) {
     notFound();
   }
 
-  // アクセス権限チェック
   const hasAccess =
     board.ownerId === session.user.id ||
     board.members.some((member) => member.userId === session.user.id);
@@ -63,6 +68,7 @@ export default async function BoardPage({
       boardDescription={board.description}
       userId={session.user.id}
       userName={session.user.name || session.user.email}
+      userPlan={userRecord?.plan ?? "FREE"}
       initialObjects={board.objects}
     />
   );

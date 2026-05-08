@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Globe, Key, Clock, Shield } from "lucide-react";
+import { Globe, Key, Clock, Shield, CreditCard } from "lucide-react";
 import { useTranslations } from "@/lib/i18n";
 
 export function SettingsContent() {
@@ -13,6 +13,19 @@ export function SettingsContent() {
       <h1 className="text-2xl font-bold">{t("settings.title")}</h1>
 
       <div className="space-y-4">
+        {/* Subscription Link */}
+        <Link href="/settings/billing" className="block">
+          <Card className="hover:bg-accent transition-colors cursor-pointer">
+            <CardHeader>
+              <CardTitle className="text-lg flex items-center gap-2">
+                <CreditCard className="h-5 w-5" />
+                サブスクリプション
+              </CardTitle>
+              <CardDescription>プランの確認・変更</CardDescription>
+            </CardHeader>
+          </Card>
+        </Link>
+
         {/* Appearance Settings Link */}
         <Link href="/settings/appearance" className="block">
           <Card className="hover:bg-accent transition-colors cursor-pointer">

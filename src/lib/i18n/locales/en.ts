@@ -73,6 +73,7 @@ export const en: Translations = {
     switchTheme: "Switch theme",
     required: "Required",
     homeLink: "Back to home",
+    headerNavigation: "Header navigation",
     footerNavigation: "Footer navigation",
     skipToContent: "Skip to main content",
     userMenu: "User menu",

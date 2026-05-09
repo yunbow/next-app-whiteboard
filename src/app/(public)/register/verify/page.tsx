@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { completeRegistrationAction } from "@/features/user/server/auth-actions";
 
@@ -12,14 +12,8 @@ export default function VerifyPage() {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(token ? "" : "無効なトークンです");
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    if (!token) {
-      setError("無効なトークンです");
-    }
-  }, [token]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

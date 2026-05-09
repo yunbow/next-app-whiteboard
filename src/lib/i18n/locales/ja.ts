@@ -56,6 +56,7 @@ export type Translations = {
     switchTheme: string;
     required: string;
     homeLink: string;
+    headerNavigation: string;
     footerNavigation: string;
     skipToContent: string;
     userMenu: string;
@@ -328,6 +329,7 @@ export const ja: Translations = {
     switchTheme: "テーマを切り替え",
     required: "必須",
     homeLink: "ホームへ戻る",
+    headerNavigation: "ヘッダーナビゲーション",
     footerNavigation: "フッターナビゲーション",
     skipToContent: "メインコンテンツへスキップ",
     userMenu: "ユーザーメニュー",

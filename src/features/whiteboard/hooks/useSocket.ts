@@ -4,30 +4,35 @@ import { useEffect, useState } from "react";
 import { io, Socket } from "socket.io-client";
 
 export function useSocket() {
-  const [socket, setSocket] = useState<Socket | null>(null);
+  const [socket] = useState<Socket | null>(() => {
+    if (typeof window === "undefined") return null;
+    return io(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000", {
+      path: "/socket.io",
+    });
+  });
   const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
-    const socketInstance = io(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000", {
-      path: "/socket.io",
-    });
+    if (!socket) return;
 
-    socketInstance.on("connect", () => {
-      console.log("Socket connected:", socketInstance.id);
+    const handleConnect = () => {
+      console.log("Socket connected:", socket.id);
       setIsConnected(true);
-    });
-
-    socketInstance.on("disconnect", () => {
+    };
+    const handleDisconnect = () => {
       console.log("Socket disconnected");
       setIsConnected(false);
-    });
+    };
 
-    setSocket(socketInstance);
+    socket.on("connect", handleConnect);
+    socket.on("disconnect", handleDisconnect);
 
     return () => {
-      socketInstance.disconnect();
+      socket.off("connect", handleConnect);
+      socket.off("disconnect", handleDisconnect);
+      socket.disconnect();
     };
-  }, []);
+  }, [socket]);
 
   return { socket, isConnected };
 }

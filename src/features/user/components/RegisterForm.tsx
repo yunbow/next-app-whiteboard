@@ -64,7 +64,7 @@ export function RegisterForm() {
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-4">
-          <FormError message={error} />
+          <FormError message={error || undefined} />
 
           <div className="space-y-2">
             <Label htmlFor="name">

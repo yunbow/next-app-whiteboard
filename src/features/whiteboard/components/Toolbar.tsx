@@ -1,6 +1,6 @@
 "use client";
 
-import { Pencil, Eraser, Square, Circle, Minus, Type, MousePointer, ArrowRight, Image, Hand } from "lucide-react";
+import { Pencil, Eraser, Square, Circle, Minus, Type, MousePointer, ArrowRight, Image as ImageIcon, Hand } from "lucide-react";
 import type { Tool, ToolSettings } from "../types";
 
 interface ToolbarProps {
@@ -21,7 +21,7 @@ const tools: { id: Tool; icon: React.ReactNode; label: string }[] = [
   { id: "line", icon: <Minus size={20} />, label: "線" },
   { id: "arrow", icon: <ArrowRight size={20} />, label: "矢印" },
   { id: "text", icon: <Type size={20} />, label: "テキスト" },
-  { id: "image", icon: <Image size={20} />, label: "画像" },
+  { id: "image", icon: <ImageIcon size={20} />, label: "画像" },
 ];
 
 const colors = [

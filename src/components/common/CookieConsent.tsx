@@ -1,33 +1,53 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { useTranslations } from "@/lib/i18n";
 
 const COOKIE_CONSENT_KEY = "cookie-consent";
+const CONSENT_CHANGE_EVENT = "cookie-consent-change";
+
+const consentListeners = new Set<() => void>();
+
+function subscribeConsent(listener: () => void) {
+  consentListeners.add(listener);
+  const onCustom = () => listener();
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === COOKIE_CONSENT_KEY) listener();
+  };
+  window.addEventListener(CONSENT_CHANGE_EVENT, onCustom);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    consentListeners.delete(listener);
+    window.removeEventListener(CONSENT_CHANGE_EVENT, onCustom);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+function getConsentSnapshot(): string | null {
+  return localStorage.getItem(COOKIE_CONSENT_KEY);
+}
+
+function getConsentServerSnapshot(): string | null {
+  // SSR では「同意済」と見なし、クライアント hydration 後に実値で再判定する。
+  // これを返さないと SSR/CSR で異なる出力になり hydration mismatch を起こす。
+  return "pending";
+}
+
+function persistConsent(value: "accepted" | "declined") {
+  localStorage.setItem(COOKIE_CONSENT_KEY, value);
+  window.dispatchEvent(new Event(CONSENT_CHANGE_EVENT));
+}
 
 export function CookieConsent() {
   const { t } = useTranslations();
-  const [isVisible, setIsVisible] = useState(false);
+  const consent = useSyncExternalStore(
+    subscribeConsent,
+    getConsentSnapshot,
+    getConsentServerSnapshot
+  );
 
-  useEffect(() => {
-    const consent = localStorage.getItem(COOKIE_CONSENT_KEY);
-    if (!consent) {
-      setIsVisible(true);
-    }
-  }, []);
-
-  const handleAccept = () => {
-    localStorage.setItem(COOKIE_CONSENT_KEY, "accepted");
-    setIsVisible(false);
-  };
-
-  const handleDecline = () => {
-    localStorage.setItem(COOKIE_CONSENT_KEY, "declined");
-    setIsVisible(false);
-  };
-
-  if (!isVisible) {
+  if (consent !== null) {
     return null;
   }
 
@@ -44,14 +64,14 @@ export function CookieConsent() {
             <Button
               variant="outline"
               size="sm"
-              onClick={handleDecline}
+              onClick={() => persistConsent("declined")}
               className="flex-1 sm:flex-none"
             >
               {t("cookieConsent.decline")}
             </Button>
             <Button
               size="sm"
-              onClick={handleAccept}
+              onClick={() => persistConsent("accepted")}
               className="flex-1 sm:flex-none"
             >
               {t("cookieConsent.accept")}

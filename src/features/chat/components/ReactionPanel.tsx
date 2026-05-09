@@ -13,7 +13,7 @@ interface ReactionPanelProps {
 interface Reaction {
   emoji: string;
   count: number;
-  users: Array<{ id: string; name: string | null; email: string }>;
+  users: Array<{ id: string; name: string | null; username: string | null; email: string }>;
 }
 
 const EMOJI_LIST = ["👍", "❤️", "😊", "🎉", "🚀", "👏", "💡", "🔥"];

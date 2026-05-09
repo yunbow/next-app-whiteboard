@@ -414,7 +414,7 @@ export async function removeReaction(
  */
 export async function getReactions(
   objectId: string
-): Promise<ActionResult<Array<{ emoji: string; count: number; users: Array<{ id: string; name: string | null; email: string }> }>>> {
+): Promise<ActionResult<Array<{ emoji: string; count: number; users: Array<{ id: string; name: string | null; username: string | null; email: string }> }>>> {
   try {
     const session = await auth();
 
@@ -435,6 +435,7 @@ export async function getReactions(
           select: {
             id: true,
             name: true,
+            username: true,
             email: true,
           },
         },
@@ -442,8 +443,9 @@ export async function getReactions(
     });
 
     // 絵文字ごとにグループ化
-    type GroupedReaction = { emoji: string; count: number; users: Array<{ id: string; name: string | null; email: string }> };
-    type ReactionWithUser = { emoji: string; user: { id: string; name: string | null; email: string } };
+    type ReactionUser = { id: string; name: string | null; username: string | null; email: string };
+    type GroupedReaction = { emoji: string; count: number; users: ReactionUser[] };
+    type ReactionWithUser = { emoji: string; user: ReactionUser };
     const grouped = reactions.reduce((acc: Record<string, GroupedReaction>, reaction: ReactionWithUser) => {
       if (!acc[reaction.emoji]) {
         acc[reaction.emoji] = {

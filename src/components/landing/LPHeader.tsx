@@ -21,7 +21,7 @@ export function LPHeader() {
           />
         </Link>
 
-        <nav className="flex items-center gap-2" aria-label={t("nav.home")}>
+        <nav className="flex items-center gap-2" aria-label={t("accessibility.headerNavigation")}>
           <LanguageSwitcher />
           <ThemeSwitcher />
           <Link href="/login">

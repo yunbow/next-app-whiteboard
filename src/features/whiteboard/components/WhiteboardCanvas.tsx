@@ -15,6 +15,41 @@ import type {
   ToolSettings,
 } from "../types";
 
+// 点と線分の距離を計算 (純関数: コンポーネント外に置き、hitTest の useCallback 依存を空に保つ)
+function pointToLineDistance(
+  point: Point,
+  lineStart: Point,
+  lineEnd: Point
+): number {
+  const A = point.x - lineStart.x;
+  const B = point.y - lineStart.y;
+  const C = lineEnd.x - lineStart.x;
+  const D = lineEnd.y - lineStart.y;
+
+  const dot = A * C + B * D;
+  const lenSq = C * C + D * D;
+  let param = -1;
+
+  if (lenSq !== 0) param = dot / lenSq;
+
+  let xx, yy;
+
+  if (param < 0) {
+    xx = lineStart.x;
+    yy = lineStart.y;
+  } else if (param > 1) {
+    xx = lineEnd.x;
+    yy = lineEnd.y;
+  } else {
+    xx = lineStart.x + param * C;
+    yy = lineStart.y + param * D;
+  }
+
+  const dx = point.x - xx;
+  const dy = point.y - yy;
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
 interface WhiteboardCanvasProps {
   boardId: string;
   userId: string;
@@ -124,41 +159,6 @@ function WhiteboardCanvas({
         return false;
     }
   }, []);
-
-  // 点と線分の距離を計算
-  const pointToLineDistance = (
-    point: Point,
-    lineStart: Point,
-    lineEnd: Point
-  ): number => {
-    const A = point.x - lineStart.x;
-    const B = point.y - lineStart.y;
-    const C = lineEnd.x - lineStart.x;
-    const D = lineEnd.y - lineStart.y;
-
-    const dot = A * C + B * D;
-    const lenSq = C * C + D * D;
-    let param = -1;
-
-    if (lenSq !== 0) param = dot / lenSq;
-
-    let xx, yy;
-
-    if (param < 0) {
-      xx = lineStart.x;
-      yy = lineStart.y;
-    } else if (param > 1) {
-      xx = lineEnd.x;
-      yy = lineEnd.y;
-    } else {
-      xx = lineStart.x + param * C;
-      yy = lineStart.y + param * D;
-    }
-
-    const dx = point.x - xx;
-    const dy = point.y - yy;
-    return Math.sqrt(dx * dx + dy * dy);
-  };
 
   // 選択されたオブジェクトを取得
   const getSelectedObject = useCallback(() => {
